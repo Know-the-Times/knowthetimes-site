@@ -572,6 +572,7 @@
     // The draft follows the News of the World template: Book Antiqua bold
     // headings (12 pt) and subheadings (10 pt, indented), then bullets in
     // the document's body font with your write-up followed by the link.
+    // Every heading is included, even empty ones, so you can trim before posting.
     const F_HEAD = "font-family:'Book Antiqua',Palatino,'Palatino Linotype',Georgia,serif;font-weight:bold;";
     const F_BODY = "font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;";
 
@@ -590,19 +591,16 @@
         const href = esc(safeHref(it.url));
         return `<li style="${F_BODY}margin-bottom:6pt"${withBoxes && off ? ' class="off"' : ""}>${box}${esc(bulletText(it))} <a href="${href}">${href}</a></li>`;
       };
-      const list = (rows) => `<ul style="margin-top:0;margin-bottom:8pt">${rows.map(line).join("")}</ul>`;
+      const list = (rows) => `<ul style="margin-top:0;margin-bottom:8pt">${rows.length ? rows.map(line).join("") : `<li style="${F_BODY}">&nbsp;</li>`}</ul>`;
       let html = `<p style="${F_HEAD}font-style:italic;font-size:14pt">${esc(shortDate($("d-date").value))}</p>`;
-      let any = false;
+      const any = picked.length > 0;
       for (const s of SECTIONS) {
         const inSec = picked.filter((i) => i.category === s.key);
-        if (!inSec.length) continue;
-        any = true;
         html += `<p style="${F_HEAD}font-size:12pt;margin:12pt 0 4pt">${esc(s.title)}${s.ref ? ` (${esc(s.ref)})` : ""}${s.line2 ? `<br>${esc(s.line2)}` : ""}</p>`;
         const plain = inSec.filter((i) => !i.subcategory);
-        if (plain.length) html += list(plain);
+        if (plain.length || !s.subs.length) html += list(plain);
         for (const sub of subsFor(s, inSec)) {
           const inSub = inSec.filter((i) => i.subcategory === sub);
-          if (!inSub.length) continue;
           html += `<p style="${F_HEAD}font-size:10pt;margin:6pt 0 2pt 0.25in">${esc(sub)}</p>${list(inSub)}`;
         }
       }
@@ -614,16 +612,15 @@
       const out = [shortDate($("d-date").value), ""];
       for (const s of SECTIONS) {
         const inSec = items.filter((i) => i.category === s.key);
-        if (!inSec.length) continue;
         out.push(s.title + (s.ref ? ` (${s.ref})` : ""));
         if (s.line2) out.push(s.line2);
         const bullet = (it) => out.push(`\u2022 ${bulletText(it)} ${it.url}`);
-        inSec.filter((i) => !i.subcategory).forEach(bullet);
+        const plain = inSec.filter((i) => !i.subcategory);
+        if (plain.length) plain.forEach(bullet); else if (!s.subs.length) out.push("\u2022");
         for (const sub of subsFor(s, inSec)) {
           const inSub = inSec.filter((i) => i.subcategory === sub);
-          if (!inSub.length) continue;
           out.push("    " + sub);
-          inSub.forEach(bullet);
+          if (inSub.length) inSub.forEach(bullet); else out.push("\u2022");
         }
         out.push("");
       }
