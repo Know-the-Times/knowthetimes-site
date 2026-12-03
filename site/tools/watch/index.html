@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Watch Log · Know the Times</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#090908">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Watch Log">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --black: #090908; --ink: #1c1a17; --paper: #fbfaf7; --stone: #f1ece2; --rule: #e2ddd3;
+      --muted: #5a5348; --faint: #7a7366; --crimson: #8b1a1a; --gold: #b8963a; --gold-light: #d4b565;
+      --gold-text: #8a6a22; --cream: #f5eedc;
+      --display: "EB Garamond", Garamond, Georgia, serif; --body: Georgia, "Times New Roman", serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+    a { color: var(--crimson); }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+
+    .bar { background: var(--black); color: var(--cream); border-bottom: 1px solid #3a3222;
+      padding: calc(10px + env(safe-area-inset-top)) 16px 0; position: sticky; top: 0; z-index: 5; }
+    .bar-top { display: flex; align-items: center; gap: 12px; max-width: 820px; margin: 0 auto; }
+    .bar-top img { width: 38px; height: 38px; border-radius: 50%; }
+    .bar-title { font-family: var(--display); font-size: 22px; letter-spacing: 0.08em; color: var(--gold-light); flex: 1; line-height: 1.1; }
+    .bar-title small { display: block; font-family: var(--body); font-size: 11px; letter-spacing: 0.22em; color: #b9ad92; }
+    .linkish { background: none; border: 0; color: #cfc5ae; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 6px; }
+    .tabs { display: flex; gap: 4px; max-width: 820px; margin: 10px auto 0; }
+    .tab { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; color: #cfc5ae;
+      padding: 10px 6px; letter-spacing: 0.14em; font-size: 13px; cursor: pointer; }
+    .tab[aria-selected="true"] { color: var(--gold-light); border-bottom-color: var(--gold); }
+    .tab .count { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px;
+      background: var(--gold); color: var(--black); font-size: 12px; letter-spacing: 0; }
+
+    main { max-width: 820px; margin: 0 auto; padding: 16px 16px calc(40px + env(safe-area-inset-bottom)); }
+    .card { background: #fff; border: 1px solid var(--rule); padding: 16px; margin-bottom: 16px; }
+    h2 { font-family: var(--display); font-weight: 500; font-size: 24px; margin: 0 0 12px; }
+    label { display: block; font-size: 13px; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 4px; }
+    input[type=text], input[type=url], input[type=email], input[type=password], input[type=date], input[type=search], select, textarea {
+      width: 100%; border: 1px solid #cfc8bb; background: var(--paper); padding: 11px 12px; border-radius: 0; font-size: 16px; }
+    textarea { min-height: 72px; resize: vertical; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 180px; }
+    .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
+    .checks label { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; letter-spacing: 0; color: var(--ink); }
+    .checks input { width: 20px; height: 20px; accent-color: var(--crimson); }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; align-items: center; }
+    .btn { border: 1px solid var(--gold); background: transparent; padding: 11px 18px; cursor: pointer; letter-spacing: 0.03em; font-size: 15px; }
+    .btn-main { background: var(--crimson); border-color: var(--crimson); color: #fff; }
+    .btn-gold { background: var(--gold); color: #2a0a0c; }
+    .btn-quiet { border-color: #cfc8bb; color: var(--muted); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .status { font-size: 14px; color: var(--muted); min-height: 1.4em; margin-top: 8px; }
+    .status.bad { color: var(--crimson); }
+    .status.good { color: #2f5d34; }
+    .dupe { background: var(--stone); padding: 10px 12px; margin-top: 10px; font-size: 14px; }
+
+    .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .filters input[type=search] { grid-column: 1 / -1; }
+    .item { background: #fff; border: 1px solid var(--rule); border-left: 4px solid var(--rule); padding: 12px 14px; margin-bottom: 10px; }
+    .item.major { border-left-color: var(--crimson); }
+    .item.used { opacity: 0.7; }
+    .item-title { font-size: 17px; line-height: 1.35; display: block; text-decoration: none; color: var(--ink); }
+    .item-title:hover { color: var(--crimson); }
+    .meta { font-size: 13px; color: var(--faint); margin-top: 4px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .chip { font-size: 12px; letter-spacing: 0.04em; background: var(--stone); color: #5e574c; padding: 2px 8px; }
+    .chip.cat { background: #1c1a17; color: var(--gold-light); }
+    .chip.unsorted { background: #f6e3c8; color: #7a4a10; }
+    .chip.fl { background: #efe0e0; color: var(--crimson); }
+    .note { font-size: 15px; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--gold); }
+    .item-actions { display: flex; gap: 14px; margin-top: 8px; }
+    .item-actions button { background: none; border: 0; padding: 4px 0; color: var(--crimson); text-decoration: underline; cursor: pointer; font-size: 14px; }
+    .empty { text-align: center; color: var(--faint); padding: 28px 12px; }
+    .day { font-size: 12px; letter-spacing: 0.18em; color: var(--gold-text); margin: 18px 0 8px; }
+
+    .draft-doc { background: #fff; border: 1px solid var(--rule); padding: 20px; font-family: Georgia, serif; }
+    .draft-doc h3 { font-size: 17px; margin: 18px 0 6px; }
+    .draft-doc h3:first-child { margin-top: 0; }
+    .draft-doc h4 { font-size: 15px; margin: 10px 0 4px; font-style: italic; font-weight: normal; }
+    .draft-doc ul { margin: 4px 0 8px; padding-left: 22px; }
+    .draft-doc li { margin-bottom: 6px; }
+    .draft-doc .pick { margin-right: 6px; width: 16px; height: 16px; vertical-align: -2px; accent-color: var(--crimson); }
+    .draft-doc li.off { opacity: 0.4; text-decoration: line-through; }
+    .warn { background: #f6e3c8; color: #5a3608; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; }
+    .help { font-size: 14px; color: var(--muted); }
+    .help code { background: var(--stone); padding: 1px 4px; word-break: break-all; }
+    details summary { cursor: pointer; color: var(--crimson); }
+
+    .signin { max-width: 420px; margin: 40px auto; }
+    .signin .crest { width: 120px; margin: 0 auto 8px; display: block; border-radius: 50%; }
+    .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      background: var(--black); color: var(--cream); padding: 10px 16px; font-size: 14px; border: 1px solid var(--gold); z-index: 20; max-width: 90vw; }
+  </style>
+</head>
+<body>
+  <header class="bar">
+    <div class="bar-top">
+      <img src="icon-192.png" alt="" width="38" height="38">
+      <div class="bar-title">WATCH LOG<small>KNOW THE TIMES</small></div>
+      <button class="linkish" id="signOut" hidden>Sign out</button>
+    </div>
+    <nav class="tabs" role="tablist" id="tabs" hidden>
+      <button class="tab" role="tab" id="tab-collect" aria-selected="true" aria-controls="view-collect">COLLECT</button>
+      <button class="tab" role="tab" id="tab-draft" aria-selected="false" aria-controls="view-draft">NEWS UPDATE <span class="count" id="queueCount">0</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Setup message (shown until config.js is filled in) -->
+    <section id="view-setup" class="card" hidden>
+      <h2>Almost ready</h2>
+      <p>Open <code>site/tools/watch/config.js</code> on GitHub and paste your Supabase project URL and public key between the quotes. The setup guide walks through it.</p>
+    </section>
+
+    <!-- Sign in -->
+    <section id="view-signin" class="signin" hidden>
+      <img class="crest" src="icon-192.png" alt="Know the Times crest" width="120" height="120">
+      <div class="card">
+        <h2>Sign in</h2>
+        <p class="help">Use the same account you use for Know the Terrain.</p>
+        <form id="signinForm">
+          <label for="email">Email</label>
+          <input type="email" id="email" autocomplete="username" required>
+          <label for="password">Password</label>
+          <input type="password" id="password" autocomplete="current-password" required>
+          <div class="actions"><button class="btn btn-main" type="submit">Sign in</button></div>
+          <div class="status" id="signinStatus"></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- Collect -->
+    <section id="view-collect" role="tabpanel" aria-labelledby="tab-collect" hidden>
+      <form class="card" id="storyForm" autocomplete="off">
+        <h2 id="formTitle">Add a story</h2>
+        <label for="f-url">Link</label>
+        <input type="url" id="f-url" placeholder="Paste a story link" inputmode="url" required>
+        <div class="status" id="previewStatus"></div>
+        <div id="dupeBox" class="dupe" hidden></div>
+
+        <label for="f-title">Headline</label>
+        <input type="text" id="f-title" required>
+        <div class="row">
+          <div><label for="f-source">Source</label><input type="text" id="f-source"></div>
+          <div><label for="f-date">Story date</label><input type="date" id="f-date"></div>
+        </div>
+        <div class="row">
+          <div><label for="f-cat">Category</label><select id="f-cat"></select></div>
+          <div id="subWrap"><label for="f-sub">Subheading</label><select id="f-sub"></select></div>
+        </div>
+        <label for="f-note">Why it matters (optional)</label>
+        <textarea id="f-note" placeholder="One line in your own words"></textarea>
+        <label for="f-tags">Other tags (optional, separate with commas)</label>
+        <input type="text" id="f-tags" placeholder="e.g. Iran, grid, ARTEX">
+        <div class="checks">
+          <label><input type="checkbox" id="f-fl"> Fault Lines</label>
+          <label><input type="checkbox" id="f-major"> Major story</label>
+        </div>
+        <div id="usedBox" class="dupe" hidden></div>
+        <div class="actions">
+          <button class="btn btn-main" type="submit" id="saveBtn">Save story</button>
+          <button class="btn btn-quiet" type="button" id="clearBtn">Clear</button>
+          <button class="btn btn-quiet" type="button" id="deleteBtn" hidden>Delete</button>
+        </div>
+        <div class="status" id="saveStatus"></div>
+      </form>
+
+      <div class="filters">
+        <input type="search" id="q" placeholder="Search headlines, notes, sources, tags">
+        <select id="fCat" aria-label="Filter by category"></select>
+        <select id="fUsed" aria-label="Filter by status">
+          <option value="unused">Not used yet</option>
+          <option value="all">Everything</option>
+          <option value="used">Already used</option>
+          <option value="fl">Fault Lines</option>
+          <option value="major">Major stories</option>
+        </select>
+      </div>
+      <div id="list"></div>
+
+      <details class="card help" id="shareHelp">
+        <summary>Adding stories from your phone or computer</summary>
+        <p><strong>Android:</strong> open this page in Chrome, tap the menu, and choose <em>Add to Home screen</em> (or <em>Install app</em>). After that, Watch Log shows up in the Share menu of Chrome and most news apps.</p>
+        <p><strong>iPhone:</strong> make a Shortcut that opens this address with the shared link on the end, then turn on <em>Show in Share Sheet</em>. The setup guide has the steps. Address to use: <code id="iosUrl"></code></p>
+        <p><strong>Computer:</strong> drag this button to your bookmarks bar, then click it on any story: <a id="bookmarklet" class="btn btn-gold" href="#">+ Watch Log</a></p>
+      </details>
+    </section>
+
+    <!-- Draft -->
+    <section id="view-draft" role="tabpanel" aria-labelledby="tab-draft" hidden>
+      <div class="card">
+        <h2>News Update draft</h2>
+        <p class="help">Everything you've collected and haven't used yet, sorted under your template headings. Untick anything you want to hold for later.</p>
+        <div class="row">
+          <div><label for="d-date">Update date</label><input type="date" id="d-date"></div>
+        </div>
+        <div class="actions">
+          <button class="btn btn-main" id="copyRich">Copy for Word</button>
+          <button class="btn" id="copyText">Copy as plain text</button>
+          <button class="btn btn-quiet" id="markUsed">Mark these as used</button>
+        </div>
+        <div class="status" id="draftStatus"></div>
+      </div>
+      <div id="unsortedWarn" class="warn" hidden></div>
+      <div class="draft-doc" id="draftDoc"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module">
+    import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+    import { SUPABASE_URL, SUPABASE_ANON_KEY, PREVIEW_URL } from "./config.js";
+
+    // ---------------------------------------------------------------
+    // Your News of the World headings, in template order. To rename or
+    // add one, edit this list. "key" is what gets saved, so keep a key
+    // the same once you've used it.
+    // ---------------------------------------------------------------
+    const SECTIONS = [
+      { key: "owg", short: "One World Government", title: "One World Government", ref: "Rev 13:3",
+        subs: ["US Front", "Global Agenda"] },
+      { key: "white", short: "White Horse", title: "White Horse: False Prophets and the Antichrist", ref: "Rev 6:2; Matt 24:4-5, 11",
+        subs: ["One World Religion (Rev 17)", "Antichrist Spirit", "TransMaoism", "Climate Agenda"] },
+      { key: "red", short: "Red Horse", title: "Red Horse: Wars & Rumors of Wars", ref: "Rev 6:3-4; Matt 24:6",
+        subs: ["Middle East Hodgepodge", "Gog & Magog (Ezek 38-39)"] },
+      { key: "black", short: "Black Horse", title: "Black Horse: Famine", ref: "Rev 6:5-6; Matt 24:7",
+        subs: ["The Mark (Rev 13:16)", "Two Pounds of Wheat for a Day's Wages (Rev 6:6)"] },
+      { key: "pale", short: "Pale Horse", title: "Pale Horse: Pestilence", ref: "Rev 6:7-8; Matt 24:7", subs: [] },
+      { key: "quakes", short: "Earthquakes", title: "Earthquakes in Various Places", ref: "Matt 24:7", subs: [] },
+      { key: "heavens", short: "Powers of Heaven", title: "The Powers of Heaven Will Be Shaken", ref: "Matt 24:29", subs: [] },
+      { key: "techno", short: "Technocracy Rising", title: "Technocracy Rising", ref: "", subs: [] },
+      { key: "noah", short: "Days of Noah", title: "The Days of Noah", ref: "Gen 6:4; Matt 24:37", subs: [] },
+    ];
+    const SECTION = Object.fromEntries(SECTIONS.map((s) => [s.key, s]));
+    const FAULT_LINES = "Fault Lines";
+
+    const $ = (id) => document.getElementById(id);
+    const state = { items: [], editingId: null, userTyped: new Set(), previewFor: "", excluded: new Set() };
+    let db = null;
+
+    // ---------- small helpers ----------
+    function toast(msg) {
+      const t = $("toast"); t.textContent = msg; t.hidden = false;
+      clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), 2600);
+    }
+    function setStatus(id, msg, kind = "") { const el = $(id); el.textContent = msg; el.className = "status " + kind; }
+    function esc(s = "") { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+    function safeHref(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.toString() : "#"; } catch { return "#"; } }
+    function todayLocal() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+    function shortDate(iso) { if (!iso) return ""; const [y, m, d] = iso.split("-").map(Number); return `${m}/${d}/${String(y).slice(2)}`; }
+    function longDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso.length === 10 ? iso + "T12:00:00" : iso);
+      const day = d.getDate(); const sfx = (day % 100 >= 11 && day % 100 <= 13) ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[day % 10] || "th");
+      return d.toLocaleDateString("en-US", { month: "long" }) + " " + day + sfx + ", " + d.getFullYear();
+    }
+    function catLabel(it) {
+      if (!SECTION[it.category]) return "Not sorted";
+      return SECTION[it.category].short + (it.subcategory ? " · " + it.subcategory : "");
+    }
+
+    // Strip tracking bits so the same story isn't saved twice under two links.
+    function cleanUrl(raw) {
+      try {
+        const u = new URL(raw.trim());
+        u.hash = "";
+        const drop = [/^utm_/i, /^fbclid$/i, /^gclid$/i, /^mc_[ce]id$/i, /^ref_src$/i, /^ref$/i, /^smid$/i, /^cmpid$/i];
+        if (/(^|\.)(x|twitter)\.com$/i.test(u.hostname)) drop.push(/^s$/, /^t$/);
+        for (const k of [...u.searchParams.keys()]) if (drop.some((r) => r.test(k))) u.searchParams.delete(k);
+        return u.toString();
+      } catch { return raw.trim(); }
+    }
+    function findUrl(text = "") { const m = String(text).match(/https?:\/\/[^\s<>"']+/i); return m ? m[0].replace(/[).,;!?]+$/, "") : ""; }
+
+    // ---------- startup ----------
+    function show(view) {
+      for (const v of ["setup", "signin", "collect", "draft"]) $("view-" + v).hidden = v !== view;
+      const inApp = view === "collect" || view === "draft";
+      $("tabs").hidden = !inApp; $("signOut").hidden = !inApp;
+      $("tab-collect").setAttribute("aria-selected", view === "collect");
+      $("tab-draft").setAttribute("aria-selected", view === "draft");
+      if (view === "draft") renderDraft();
+    }
+
+    function readShared() {
+      const p = new URLSearchParams(location.search);
+      const url = findUrl(p.get("url")) || findUrl(p.get("text")) || findUrl(p.get("title"));
+      if (!url) return null;
+      const title = (p.get("title") || "").trim();
+      history.replaceState(null, "", location.pathname);
+      return { url, title: findUrl(title) ? "" : title };
+    }
+
+    async function start() {
+      buildSelects();
+      setupHelp();
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+      const shared = readShared();
+      if (shared) sessionStorage.setItem("watchlog-shared", JSON.stringify(shared));
+
+      if (!SUPABASE_URL.startsWith("http") || SUPABASE_ANON_KEY.startsWith("PASTE")) { show("setup"); return; }
+      db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+      const { data } = await db.auth.getSession();
+      if (data.session) await enterApp(); else show("signin");
+      db.auth.onAuthStateChange((event) => { if (event === "SIGNED_OUT") show("signin"); });
+    }
+
+    async function enterApp() {
+      show("collect");
+      await loadItems();
+      const pending = sessionStorage.getItem("watchlog-shared");
+      if (pending) {
+        sessionStorage.removeItem("watchlog-shared");
+        const { url, title } = JSON.parse(pending);
+        resetForm();
+        $("f-url").value = cleanUrl(url);
+        if (title) $("f-title").value = title;
+        onUrlChanged(true);
+        $("f-url").scrollIntoView({ block: "center" });
+      }
+    }
+
+    $("signinForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      setStatus("signinStatus", "Signing in…");
+      const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
+      if (error) { setStatus("signinStatus", error.message, "bad"); return; }
+      setStatus("signinStatus", "");
+      $("password").value = "";
+      await enterApp();
+    });
+    $("signOut").addEventListener("click", async () => { await db.auth.signOut(); state.items = []; show("signin"); });
+    $("tab-collect").addEventListener("click", () => show("collect"));
+    $("tab-draft").addEventListener("click", () => show("draft"));
+
+    // ---------- form ----------
+    function buildSelects() {
+      const cat = $("f-cat");
+      cat.innerHTML = `<option value="unsorted">Sort later</option>` +
+        SECTIONS.map((s) => `<option value="${s.key}">${esc(s.short)}</option>`).join("");
+      $("fCat").innerHTML = `<option value="">All categories</option><option value="unsorted">Not sorted</option>` +
+        SECTIONS.map((s) => `<option value="${s.key}">${esc(s.short)}</option>`).join("");
+      cat.addEventListener("change", () => fillSubs(""));
+      fillSubs("");
+    }
+    function fillSubs(current) {
+      const s = SECTION[$("f-cat").value];
+      const subs = s ? s.subs : [];
+      $("subWrap").hidden = subs.length === 0;
+      $("f-sub").innerHTML = `<option value="">(none)</option>` + subs.map((x) => `<option>${esc(x)}</option>`).join("");
+      if (current && !subs.includes(current)) $("f-sub").insertAdjacentHTML("beforeend", `<option>${esc(current)}</option>`);
+      $("f-sub").value = current || "";
+    }
+
+    for (const id of ["f-title", "f-source", "f-date"]) {
+      $(id).addEventListener("input", () => state.userTyped.add(id));
+    }
+
+    let urlTimer;
+    $("f-url").addEventListener("input", () => { clearTimeout(urlTimer); urlTimer = setTimeout(() => onUrlChanged(false), 600); });
+    $("f-url").addEventListener("paste", () => { clearTimeout(urlTimer); setTimeout(() => onUrlChanged(true), 0); });
+    $("f-url").addEventListener("change", () => onUrlChanged(false));
+
+    function onUrlChanged(force) {
+      const raw = $("f-url").value.trim();
+      const found = findUrl(raw);
+      if (found && found !== raw) $("f-url").value = found;
+      const url = cleanUrl($("f-url").value);
+      if (!/^https?:\/\//i.test(url)) { $("dupeBox").hidden = true; return; }
+      showDupe(url);
+      if (!state.editingId && (force || url !== state.previewFor)) preview(url);
+    }
+
+    function showDupe(url) {
+      const box = $("dupeBox");
+      const hit = state.items.find((i) => i.url === url && i.id !== state.editingId);
+      if (!hit) { box.hidden = true; return; }
+      box.hidden = false;
+      box.innerHTML = `Already in your log (added ${esc(shortDate(hit.created_at.slice(0, 10)))}, ${esc(catLabel(hit))}). <button type="button" class="linkish" style="color:var(--crimson)" id="openDupe">Open it</button>`;
+      $("openDupe").onclick = () => editItem(hit.id);
+    }
+
+    async function preview(url) {
+      state.previewFor = url;
+      setStatus("previewStatus", "Reading the page…");
+      try {
+        const { data } = await db.auth.getSession();
+        const res = await fetch(PREVIEW_URL + "?url=" + encodeURIComponent(url), {
+          headers: { authorization: "Bearer " + (data.session?.access_token || "") },
+        });
+        const info = await res.json();
+        if (state.previewFor !== url) return; // a newer link was pasted
+        const fill = (id, val) => { if (val && (!state.userTyped.has(id) || !$(id).value)) $(id).value = val; };
+        if (info.error) {
+          fill("f-source", info.source);
+          setStatus("previewStatus", info.error + " Type the headline yourself.", "bad");
+          return;
+        }
+        fill("f-title", info.title); fill("f-source", info.source); fill("f-date", info.published_on);
+        setStatus("previewStatus", info.title ? `Filled in from ${info.source || "the page"}. Check it over.` : "Couldn't find a headline. Type it yourself.", info.title ? "good" : "bad");
+      } catch {
+        if (state.previewFor === url) setStatus("previewStatus", "Couldn't reach the link reader. Type the headline yourself.", "bad");
+      }
+    }
+
+    function resetForm() {
+      $("storyForm").reset();
+      state.editingId = null; state.userTyped.clear(); state.previewFor = "";
+      fillSubs("");
+      $("formTitle").textContent = "Add a story";
+      $("saveBtn").textContent = "Save story";
+      $("deleteBtn").hidden = true; $("dupeBox").hidden = true; $("usedBox").hidden = true;
+      setStatus("previewStatus", ""); setStatus("saveStatus", "");
+    }
+    $("clearBtn").addEventListener("click", resetForm);
+
+    function editItem(id) {
+      const it = state.items.find((i) => i.id === id);
+      if (!it) return;
+      show("collect");
+      resetForm();
+      state.editingId = id;
+      state.previewFor = it.url;
+      $("formTitle").textContent = "Edit story";
+      $("saveBtn").textContent = "Save changes";
+      $("deleteBtn").hidden = false;
+      $("f-url").value = it.url; $("f-title").value = it.title; $("f-source").value = it.source;
+      $("f-date").value = it.published_on || "";
+      $("f-cat").value = SECTION[it.category] ? it.category : "unsorted"; fillSubs(it.subcategory);
+      $("f-note").value = it.note;
+      $("f-tags").value = it.tags.filter((t) => t !== FAULT_LINES).join(", ");
+      $("f-fl").checked = it.tags.includes(FAULT_LINES);
+      $("f-major").checked = it.major;
+      for (const k of ["f-title", "f-source", "f-date"]) state.userTyped.add(k);
+      if (it.used_on) {
+        $("usedBox").hidden = false;
+        $("usedBox").innerHTML = `Used in the ${esc(shortDate(it.used_on))} News Update. <button type="button" class="linkish" style="color:var(--crimson)" id="unuse">Put it back in the queue</button>`;
+        $("unuse").onclick = async () => {
+          const { error } = await db.from("watch_items").update({ used_on: null }).eq("id", id);
+          if (error) return toast("Couldn't change it: " + error.message);
+          it.used_on = null; $("usedBox").hidden = true; render(); toast("Back in the queue");
+        };
+      }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    $("storyForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const tags = $("f-tags").value.split(",").map((t) => t.trim()).filter(Boolean).filter((t) => t.toLowerCase() !== "fault lines");
+      if ($("f-fl").checked) tags.unshift(FAULT_LINES);
+      const row = {
+        url: cleanUrl($("f-url").value),
+        title: $("f-title").value.trim(),
+        source: $("f-source").value.trim(),
+        published_on: $("f-date").value || null,
+        category: $("f-cat").value,
+        subcategory: $("f-cat").value === "unsorted" ? "" : $("f-sub").value,
+        note: $("f-note").value.trim(),
+        tags,
+        major: $("f-major").checked,
+      };
+      $("saveBtn").disabled = true;
+      setStatus("saveStatus", "Saving…");
+      const q = state.editingId
+        ? db.from("watch_items").update(row).eq("id", state.editingId).select().single()
+        : db.from("watch_items").insert(row).select().single();
+      const { data, error } = await q;
+      $("saveBtn").disabled = false;
+      if (error) {
+        const msg = error.code === "23505" ? "That link is already in your log." : "Couldn't save: " + error.message;
+        setStatus("saveStatus", msg + " Your typing is still here.", "bad");
+        return;
+      }
+      const idx = state.items.findIndex((i) => i.id === data.id);
+      if (idx >= 0) state.items[idx] = data; else state.items.unshift(data);
+      toast(state.editingId ? "Changes saved" : "Story saved");
+      resetForm(); render();
+    });
+
+    let deleteArmed = false;
+    $("deleteBtn").addEventListener("click", async () => {
+      if (!deleteArmed) { deleteArmed = true; $("deleteBtn").textContent = "Tap again to delete"; setTimeout(() => { deleteArmed = false; $("deleteBtn").textContent = "Delete"; }, 3000); return; }
+      deleteArmed = false; $("deleteBtn").textContent = "Delete";
+      const id = state.editingId;
+      const { error } = await db.from("watch_items").delete().eq("id", id);
+      if (error) return setStatus("saveStatus", "Couldn't delete: " + error.message, "bad");
+      state.items = state.items.filter((i) => i.id !== id);
+      resetForm(); render(); toast("Deleted");
+    });
+
+    // ---------- list ----------
+    async function loadItems() {
+      $("list").innerHTML = `<p class="empty">Loading your log…</p>`;
+      const { data, error } = await db.from("watch_items").select("*").order("created_at", { ascending: false }).limit(3000);
+      if (error) { $("list").innerHTML = `<p class="empty">Couldn't load your log: ${esc(error.message)}</p>`; return; }
+      state.items = data;
+      render();
+    }
+
+    for (const id of ["q", "fCat", "fUsed"]) $(id).addEventListener("input", renderList);
+
+    function render() { renderList(); updateCount(); if (!$("view-draft").hidden) renderDraft(); }
+    function updateCount() { $("queueCount").textContent = state.items.filter((i) => !i.used_on).length; }
+
+    function renderList() {
+      const q = $("q").value.trim().toLowerCase();
+      const cat = $("fCat").value;
+      const mode = $("fUsed").value;
+      const rows = state.items.filter((it) => {
+        if (cat && (cat === "unsorted" ? SECTION[it.category] : it.category !== cat)) return false;
+        if (mode === "unused" && it.used_on) return false;
+        if (mode === "used" && !it.used_on) return false;
+        if (mode === "fl" && !it.tags.includes(FAULT_LINES)) return false;
+        if (mode === "major" && !it.major) return false;
+        if (q) {
+          const hay = [it.title, it.note, it.source, it.subcategory, catLabel(it), ...it.tags].join(" ").toLowerCase();
+          if (!q.split(/\s+/).every((w) => hay.includes(w))) return false;
+        }
+        return true;
+      });
+      if (!rows.length) {
+        $("list").innerHTML = state.items.length
+          ? `<p class="empty">Nothing matches.</p>`
+          : `<p class="empty">Your log is empty. Paste your first story link above.</p>`;
+        return;
+      }
+      let html = ""; let lastDay = "";
+      for (const it of rows) {
+        const day = new Date(it.created_at).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+        if (day !== lastDay) { html += `<div class="day">${esc(day.toUpperCase())}</div>`; lastDay = day; }
+        const sorted = !!SECTION[it.category];
+        html += `<article class="item${it.major ? " major" : ""}${it.used_on ? " used" : ""}">
+          <a class="item-title" href="${esc(safeHref(it.url))}" target="_blank" rel="noopener">${esc(it.title || it.url)}</a>
+          <div class="meta">${esc(it.source)}${it.published_on ? " · " + esc(longDate(it.published_on)) : ""}</div>
+          <div class="chips">
+            <span class="chip ${sorted ? "cat" : "unsorted"}">${esc(catLabel(it))}</span>
+            ${it.major ? `<span class="chip fl">Major</span>` : ""}
+            ${it.tags.map((t) => `<span class="chip${t === FAULT_LINES ? " fl" : ""}">${esc(t)}</span>`).join("")}
+            ${it.used_on ? `<span class="chip">Used ${esc(shortDate(it.used_on))}</span>` : ""}
+          </div>
+          ${it.note ? `<div class="note">${esc(it.note)}</div>` : ""}
+          <div class="item-actions"><button type="button" data-edit="${it.id}">Edit</button></div>
+        </article>`;
+      }
+      $("list").innerHTML = html;
+      $("list").querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => editItem(b.dataset.edit)));
+    }
+
+    // ---------- News Update draft ----------
+    $("d-date").value = todayLocal();
+    $("d-date").addEventListener("input", renderDraft);
+
+    function queue() {
+      return state.items.filter((i) => !i.used_on).slice().sort((a, b) =>
+        (b.major - a.major) || String(a.published_on || a.created_at).localeCompare(String(b.published_on || b.created_at)));
+    }
+
+    // Builds the draft as HTML. withBoxes adds the tick boxes for the screen.
+    function draftHtml(withBoxes) {
+      const items = queue().filter((i) => SECTION[i.category]);
+      const picked = withBoxes ? items : items.filter((i) => !state.excluded.has(i.id));
+      const line = (it) => {
+        const off = state.excluded.has(it.id);
+        const box = withBoxes ? `<input type="checkbox" class="pick" data-pick="${it.id}" ${off ? "" : "checked"} aria-label="Include this story">` : "";
+        const note = it.note ? `<br>${esc(it.note)}` : "";
+        return `<li${withBoxes && off ? ' class="off"' : ""}>${box}<a href="${esc(safeHref(it.url))}">${esc(it.title || it.url)}</a>${it.source ? ` (${esc(it.source)})` : ""}${note}</li>`;
+      };
+      let html = `<p><strong>${esc(shortDate($("d-date").value))}</strong></p>`;
+      let any = false;
+      for (const s of SECTIONS) {
+        const inSec = picked.filter((i) => i.category === s.key);
+        if (!inSec.length) continue;
+        any = true;
+        html += `<h3>${esc(s.title)}${s.ref ? ` <span style="font-weight:normal">(${esc(s.ref)})</span>` : ""}</h3>`;
+        const plain = inSec.filter((i) => !i.subcategory);
+        if (plain.length) html += `<ul>${plain.map(line).join("")}</ul>`;
+        const subs = [...s.subs, ...new Set(inSec.map((i) => i.subcategory).filter((x) => x && !s.subs.includes(x)))];
+        for (const sub of subs) {
+          const inSub = inSec.filter((i) => i.subcategory === sub);
+          if (!inSub.length) continue;
+          html += `<h4>${esc(sub)}</h4><ul>${inSub.map(line).join("")}</ul>`;
+        }
+      }
+      return any ? html : "";
+    }
+
+    function draftText() {
+      const items = queue().filter((i) => SECTION[i.category] && !state.excluded.has(i.id));
+      const out = [shortDate($("d-date").value), ""];
+      for (const s of SECTIONS) {
+        const inSec = items.filter((i) => i.category === s.key);
+        if (!inSec.length) continue;
+        out.push(s.title + (s.ref ? ` (${s.ref})` : ""));
+        const bullet = (it) => {
+          out.push(`• ${it.title}${it.source ? ` (${it.source})` : ""}`);
+          out.push(`  ${it.url}`);
+          if (it.note) out.push(`  ${it.note}`);
+        };
+        inSec.filter((i) => !i.subcategory).forEach(bullet);
+        const subs = [...s.subs, ...new Set(inSec.map((i) => i.subcategory).filter((x) => x && !s.subs.includes(x)))];
+        for (const sub of subs) {
+          const inSub = inSec.filter((i) => i.subcategory === sub);
+          if (!inSub.length) continue;
+          out.push("  " + sub);
+          inSub.forEach(bullet);
+        }
+        out.push("");
+      }
+      return out.join("\n").trim() + "\n";
+    }
+
+    function renderDraft() {
+      const unsorted = queue().filter((i) => !SECTION[i.category]);
+      $("unsortedWarn").hidden = !unsorted.length;
+      if (unsorted.length) $("unsortedWarn").textContent =
+        `${unsorted.length} ${unsorted.length === 1 ? "story isn't" : "stories aren't"} sorted into a heading yet, so ${unsorted.length === 1 ? "it's" : "they're"} left out. Set "Not sorted" in the Collect filter to find ${unsorted.length === 1 ? "it" : "them"}.`;
+      const html = draftHtml(true);
+      $("draftDoc").innerHTML = html || `<p class="empty">No stories waiting. Anything you collect shows up here until you mark it as used.</p>`;
+      $("draftDoc").querySelectorAll("[data-pick]").forEach((b) => (b.onchange = () => {
+        if (b.checked) state.excluded.delete(b.dataset.pick); else state.excluded.add(b.dataset.pick);
+        renderDraft();
+      }));
+      const n = includedIds().length;
+      for (const id of ["copyRich", "copyText", "markUsed"]) $(id).disabled = n === 0;
+    }
+
+    function includedIds() { return queue().filter((i) => SECTION[i.category] && !state.excluded.has(i.id)).map((i) => i.id); }
+
+    async function copy(html, text) {
+      try {
+        if (html && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+            "text/plain": new Blob([text], { type: "text/plain" }),
+          })]);
+        } else {
+          await navigator.clipboard.writeText(text);
+        }
+        return true;
+      } catch {
+        // Older browsers: copy from a hidden selection instead.
+        const box = document.createElement(html ? "div" : "textarea");
+        box.style.cssText = "position:fixed;left:-9999px;top:0";
+        if (html) { box.contentEditable = "true"; box.innerHTML = html; } else { box.value = text; }
+        document.body.appendChild(box);
+        const range = document.createRange(); range.selectNodeContents(box);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+        if (!html) box.select();
+        const ok = document.execCommand("copy");
+        sel.removeAllRanges(); box.remove();
+        return ok;
+      }
+    }
+
+    $("copyRich").addEventListener("click", async () => {
+      const body = `<div style="font-family:Georgia,serif">${draftHtml(false)}</div>`;
+      const ok = await copy(body, draftText());
+      setStatus("draftStatus", ok ? "Copied. Paste it into your News of the World template." : "Copy didn't work in this browser. Try plain text.", ok ? "good" : "bad");
+    });
+    $("copyText").addEventListener("click", async () => {
+      const ok = await copy(null, draftText());
+      setStatus("draftStatus", ok ? "Copied as plain text." : "Copy didn't work in this browser.", ok ? "good" : "bad");
+    });
+
+    let markArmed = false;
+    $("markUsed").addEventListener("click", async () => {
+      const ids = includedIds();
+      if (!ids.length) return;
+      if (!markArmed) {
+        markArmed = true; $("markUsed").textContent = `Tap again to mark ${ids.length}`;
+        setTimeout(() => { markArmed = false; $("markUsed").textContent = "Mark these as used"; }, 3500);
+        return;
+      }
+      markArmed = false; $("markUsed").textContent = "Mark these as used";
+      const date = $("d-date").value || todayLocal();
+      const { error } = await db.from("watch_items").update({ used_on: date }).in("id", ids);
+      if (error) return setStatus("draftStatus", "Couldn't mark them: " + error.message, "bad");
+      for (const it of state.items) if (ids.includes(it.id)) it.used_on = date;
+      state.excluded.clear();
+      setStatus("draftStatus", `Marked ${ids.length} as used in the ${shortDate(date)} update. Anything you unticked is still waiting.`, "good");
+      render();
+    });
+
+    // ---------- share help ----------
+    function setupHelp() {
+      const base = location.origin + location.pathname;
+      $("iosUrl").textContent = base + "?url=";
+      const code = `javascript:location.href='${base}?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)`;
+      $("bookmarklet").setAttribute("href", code);
+      $("bookmarklet").addEventListener("click", (e) => { e.preventDefault(); toast("Drag this button to your bookmarks bar"); });
+    }
+
+    start();
+  </script>
+</body>
+</html>
