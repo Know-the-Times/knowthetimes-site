@@ -50,7 +50,7 @@
     label { display: block; font-size: 13px; letter-spacing: 0.06em; color: var(--muted); margin: 12px 0 4px; }
     input[type=text], input[type=url], input[type=email], input[type=password], input[type=date], input[type=search], select, textarea {
       width: 100%; border: 1px solid #cfc8bb; background: var(--paper); padding: 11px 12px; border-radius: 0; font-size: 16px; }
-    textarea { min-height: 72px; resize: vertical; }
+    textarea { min-height: 110px; resize: vertical; }
     .row { display: flex; gap: 12px; flex-wrap: wrap; }
     .row > * { flex: 1 1 180px; }
     .checks { display: flex; gap: 18px; flex-wrap: wrap; margin-top: 14px; }
@@ -87,9 +87,8 @@
     .day { font-size: 12px; letter-spacing: 0.18em; color: var(--gold-text); margin: 18px 0 8px; }
 
     .draft-doc { background: #fff; border: 1px solid var(--rule); padding: 20px; font-family: Georgia, serif; }
-    .draft-doc h3 { font-size: 17px; margin: 18px 0 6px; }
-    .draft-doc h3:first-child { margin-top: 0; }
-    .draft-doc h4 { font-size: 15px; margin: 10px 0 4px; font-style: italic; font-weight: normal; }
+    .draft-doc p { margin: 0 0 10px; }
+    .draft-doc li a { word-break: break-all; }
     .draft-doc ul { margin: 4px 0 8px; padding-left: 22px; }
     .draft-doc li { margin-bottom: 6px; }
     .draft-doc .pick { margin-right: 6px; width: 16px; height: 16px; vertical-align: -2px; accent-color: var(--crimson); }
@@ -161,8 +160,8 @@
           <div><label for="f-cat">Category</label><select id="f-cat"></select></div>
           <div id="subWrap"><label for="f-sub">Subheading</label><select id="f-sub"></select></div>
         </div>
-        <label for="f-note">Why it matters (optional)</label>
-        <textarea id="f-note" placeholder="One line in your own words"></textarea>
+        <label for="f-note">Your write-up for the News Update</label>
+        <textarea id="f-note" placeholder="What happened and what you make of it. If you leave this blank, the headline is used instead."></textarea>
         <label for="f-tags">Other tags (optional, separate with commas)</label>
         <input type="text" id="f-tags" placeholder="e.g. Iran, grid, ARTEX">
         <div class="checks">
@@ -233,12 +232,13 @@
     const SECTIONS = [
       { key: "owg", short: "One World Government", title: "One World Government", ref: "Rev 13:3",
         subs: ["US Front", "Global Agenda"] },
-      { key: "white", short: "White Horse", title: "White Horse: False Prophets and the Antichrist", ref: "Rev 6:2; Matt 24:4-5, 11",
-        subs: ["One World Religion (Rev 17)", "Antichrist Spirit", "TransMaoism", "Climate Agenda"] },
+      { key: "white", short: "White Horse / One World Religion", title: "White Horse: False Prophets and the Antichrist", ref: "Rev 6:2; Matt 24:4-5, 11",
+        line2: "To Include One World Religion Type Stuff (Rev 17)",
+        subs: ["Antichrist Spirit", "TransMaoism", "Climate Agenda"] },
       { key: "red", short: "Red Horse", title: "Red Horse: Wars & Rumors of Wars", ref: "Rev 6:3-4; Matt 24:6",
-        subs: ["Middle East Hodgepodge", "Gog & Magog (Ezek 38-39)"] },
+        subs: ["Middle East Hodgepodge", "Gog & Magog (Ezekiel 38-39)"] },
       { key: "black", short: "Black Horse", title: "Black Horse: Famine", ref: "Rev 6:5-6; Matt 24:7",
-        subs: ["The Mark (Rev 13:16)", "Two Pounds of Wheat for a Day's Wages (Rev 6:6)"] },
+        subs: ["The Mark (Rev 13:16)", "Two Pounds of Wheat for a Day’s Wages… (Rev 6:6)"] },
       { key: "pale", short: "Pale Horse", title: "Pale Horse: Pestilence", ref: "Rev 6:7-8; Matt 24:7", subs: [] },
       { key: "quakes", short: "Earthquakes", title: "Earthquakes in Various Places", ref: "Matt 24:7", subs: [] },
       { key: "heavens", short: "Powers of Heaven", title: "The Powers of Heaven Will Be Shaken", ref: "Matt 24:29", subs: [] },
@@ -569,6 +569,17 @@
         (b.major - a.major) || String(a.published_on || a.created_at).localeCompare(String(b.published_on || b.created_at)));
     }
 
+    // The draft follows the News of the World template: Book Antiqua bold
+    // headings (12 pt) and subheadings (10 pt, indented), then bullets in
+    // the document's body font with your write-up followed by the link.
+    const F_HEAD = "font-family:'Book Antiqua',Palatino,'Palatino Linotype',Georgia,serif;font-weight:bold;";
+    const F_BODY = "font-family:Aptos,Calibri,Arial,sans-serif;font-size:11pt;";
+
+    function subsFor(s, inSec) {
+      return [...s.subs, ...new Set(inSec.map((i) => i.subcategory).filter((x) => x && !s.subs.includes(x)))];
+    }
+    function bulletText(it) { return (it.note || it.title || "").trim(); }
+
     // Builds the draft as HTML. withBoxes adds the tick boxes for the screen.
     function draftHtml(withBoxes) {
       const items = queue().filter((i) => SECTION[i.category]);
@@ -576,23 +587,23 @@
       const line = (it) => {
         const off = state.excluded.has(it.id);
         const box = withBoxes ? `<input type="checkbox" class="pick" data-pick="${it.id}" ${off ? "" : "checked"} aria-label="Include this story">` : "";
-        const note = it.note ? `<br>${esc(it.note)}` : "";
-        return `<li${withBoxes && off ? ' class="off"' : ""}>${box}<a href="${esc(safeHref(it.url))}">${esc(it.title || it.url)}</a>${it.source ? ` (${esc(it.source)})` : ""}${note}</li>`;
+        const href = esc(safeHref(it.url));
+        return `<li style="${F_BODY}margin-bottom:6pt"${withBoxes && off ? ' class="off"' : ""}>${box}${esc(bulletText(it))} <a href="${href}">${href}</a></li>`;
       };
-      let html = `<p><strong>${esc(shortDate($("d-date").value))}</strong></p>`;
+      const list = (rows) => `<ul style="margin-top:0;margin-bottom:8pt">${rows.map(line).join("")}</ul>`;
+      let html = `<p style="${F_HEAD}font-style:italic;font-size:14pt">${esc(shortDate($("d-date").value))}</p>`;
       let any = false;
       for (const s of SECTIONS) {
         const inSec = picked.filter((i) => i.category === s.key);
         if (!inSec.length) continue;
         any = true;
-        html += `<h3>${esc(s.title)}${s.ref ? ` <span style="font-weight:normal">(${esc(s.ref)})</span>` : ""}</h3>`;
+        html += `<p style="${F_HEAD}font-size:12pt;margin:12pt 0 4pt">${esc(s.title)}${s.ref ? ` (${esc(s.ref)})` : ""}${s.line2 ? `<br>${esc(s.line2)}` : ""}</p>`;
         const plain = inSec.filter((i) => !i.subcategory);
-        if (plain.length) html += `<ul>${plain.map(line).join("")}</ul>`;
-        const subs = [...s.subs, ...new Set(inSec.map((i) => i.subcategory).filter((x) => x && !s.subs.includes(x)))];
-        for (const sub of subs) {
+        if (plain.length) html += list(plain);
+        for (const sub of subsFor(s, inSec)) {
           const inSub = inSec.filter((i) => i.subcategory === sub);
           if (!inSub.length) continue;
-          html += `<h4>${esc(sub)}</h4><ul>${inSub.map(line).join("")}</ul>`;
+          html += `<p style="${F_HEAD}font-size:10pt;margin:6pt 0 2pt 0.25in">${esc(sub)}</p>${list(inSub)}`;
         }
       }
       return any ? html : "";
@@ -605,17 +616,13 @@
         const inSec = items.filter((i) => i.category === s.key);
         if (!inSec.length) continue;
         out.push(s.title + (s.ref ? ` (${s.ref})` : ""));
-        const bullet = (it) => {
-          out.push(`• ${it.title}${it.source ? ` (${it.source})` : ""}`);
-          out.push(`  ${it.url}`);
-          if (it.note) out.push(`  ${it.note}`);
-        };
+        if (s.line2) out.push(s.line2);
+        const bullet = (it) => out.push(`\u2022 ${bulletText(it)} ${it.url}`);
         inSec.filter((i) => !i.subcategory).forEach(bullet);
-        const subs = [...s.subs, ...new Set(inSec.map((i) => i.subcategory).filter((x) => x && !s.subs.includes(x)))];
-        for (const sub of subs) {
+        for (const sub of subsFor(s, inSec)) {
           const inSub = inSec.filter((i) => i.subcategory === sub);
           if (!inSub.length) continue;
-          out.push("  " + sub);
+          out.push("    " + sub);
           inSub.forEach(bullet);
         }
         out.push("");
@@ -667,7 +674,7 @@
     }
 
     $("copyRich").addEventListener("click", async () => {
-      const body = `<div style="font-family:Georgia,serif">${draftHtml(false)}</div>`;
+      const body = draftHtml(false);
       const ok = await copy(body, draftText());
       setStatus("draftStatus", ok ? "Copied. Paste it into your News of the World template." : "Copy didn't work in this browser. Try plain text.", ok ? "good" : "bad");
     });
