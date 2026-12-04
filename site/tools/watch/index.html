@@ -82,6 +82,17 @@
     .chip.fl { background: #efe0e0; color: var(--crimson); }
     .note { font-size: 15px; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--gold); }
     .item-actions { display: flex; gap: 14px; margin-top: 8px; }
+    .thumbs { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .thumb { position: relative; width: 88px; height: 88px; border: 1px solid var(--rule); background: var(--stone) center / cover no-repeat; }
+    .thumb button { position: absolute; top: -9px; right: -9px; width: 26px; height: 26px; border-radius: 50%; border: 0;
+      background: var(--black); color: #fff; cursor: pointer; padding: 0; font-size: 15px; line-height: 26px; }
+    .thumb .tag { position: absolute; left: 0; bottom: 0; right: 0; font-size: 10px; letter-spacing: 0.04em; background: rgba(0,0,0,0.68); color: #fff; padding: 2px 4px; }
+    label.btn { display: inline-block; margin: 0; font-size: 15px; letter-spacing: 0.03em; color: var(--muted); }
+    .dropping { outline: 2px dashed var(--gold); outline-offset: 4px; }
+    .item-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .item-thumbs img { width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--rule); display: block; background: var(--stone); }
+    .draft-doc img { max-width: 100%; height: auto; }
+    .draft-doc .imglink { font-size: 13px; }
     .item-actions button { background: none; border: 0; padding: 4px 0; color: var(--crimson); text-decoration: underline; cursor: pointer; font-size: 14px; }
     .empty { text-align: center; color: var(--faint); padding: 28px 12px; }
     .day { font-size: 12px; letter-spacing: 0.18em; color: var(--gold-text); margin: 18px 0 8px; }
@@ -164,6 +175,14 @@
         <textarea id="f-note" placeholder="What happened and what you make of it. If you leave this blank, the headline is used instead."></textarea>
         <label for="f-tags">Other tags (optional, separate with commas)</label>
         <input type="text" id="f-tags" placeholder="e.g. Iran, grid, ARTEX">
+        <label>Images (optional)</label>
+        <div class="thumbs" id="formThumbs"></div>
+        <div class="actions" style="margin-top:8px">
+          <label class="btn btn-quiet" for="f-images">Add images</label>
+          <input type="file" id="f-images" accept="image/*" multiple hidden>
+          <span class="help">On a computer you can also paste a screenshot or drop an image here.</span>
+        </div>
+        <div class="status" id="imgStatus"></div>
         <div class="checks">
           <label><input type="checkbox" id="f-fl"> Fault Lines</label>
           <label><input type="checkbox" id="f-major"> Major story</label>
@@ -249,7 +268,9 @@
     const FAULT_LINES = "Fault Lines";
 
     const $ = (id) => document.getElementById(id);
-    const state = { items: [], editingId: null, userTyped: new Set(), previewFor: "", excluded: new Set() };
+    const state = { items: [], editingId: null, userTyped: new Set(), previewFor: "", excluded: new Set(),
+      formImages: [], removedPaths: [], uploadedThisForm: [], lead: "" };
+    const BUCKET = "watch-images";
     let db = null;
 
     // ---------- small helpers ----------
@@ -411,6 +432,7 @@
           return;
         }
         fill("f-title", info.title); fill("f-source", info.source); fill("f-date", info.published_on);
+        if (!state.editingId) { state.lead = /^https:\/\//i.test(info.image || "") ? info.image : ""; renderFormThumbs(); }
         setStatus("previewStatus", info.title ? `Filled in from ${info.source || "the page"}. Check it over.` : "Couldn't find a headline. Type it yourself.", info.title ? "good" : "bad");
       } catch {
         if (state.previewFor === url) setStatus("previewStatus", "Couldn't reach the link reader. Type the headline yourself.", "bad");
@@ -418,6 +440,10 @@
     }
 
     function resetForm() {
+      // Images uploaded for a story that was never saved get cleaned up.
+      if (state.uploadedThisForm.length) db.storage.from(BUCKET).remove(state.uploadedThisForm).catch(() => {});
+      state.uploadedThisForm = []; state.formImages = []; state.removedPaths = []; state.lead = "";
+      renderFormThumbs(); setStatus("imgStatus", "");
       $("storyForm").reset();
       state.editingId = null; state.userTyped.clear(); state.previewFor = "";
       fillSubs("");
@@ -445,6 +471,10 @@
       $("f-tags").value = it.tags.filter((t) => t !== FAULT_LINES).join(", ");
       $("f-fl").checked = it.tags.includes(FAULT_LINES);
       $("f-major").checked = it.major;
+      state.formImages = (it.images || []).map((x) => ({ ...x }));
+      state.lead = it.image || "";
+      renderFormThumbs();
+      ensureSigned(state.formImages.map((x) => x.path)).then(renderFormThumbs);
       for (const k of ["f-title", "f-source", "f-date"]) state.userTyped.add(k);
       if (it.used_on) {
         $("usedBox").hidden = false;
@@ -472,6 +502,8 @@
         note: $("f-note").value.trim(),
         tags,
         major: $("f-major").checked,
+        images: state.formImages.map(({ path, w, h }) => ({ path, w, h })),
+        image: state.lead || null,
       };
       $("saveBtn").disabled = true;
       setStatus("saveStatus", "Saving…");
@@ -487,6 +519,8 @@
       }
       const idx = state.items.findIndex((i) => i.id === data.id);
       if (idx >= 0) state.items[idx] = data; else state.items.unshift(data);
+      if (state.removedPaths.length) db.storage.from(BUCKET).remove(state.removedPaths).catch(() => {});
+      state.uploadedThisForm = []; state.removedPaths = [];
       toast(state.editingId ? "Changes saved" : "Story saved");
       resetForm(); render();
     });
@@ -496,11 +530,111 @@
       if (!deleteArmed) { deleteArmed = true; $("deleteBtn").textContent = "Tap again to delete"; setTimeout(() => { deleteArmed = false; $("deleteBtn").textContent = "Delete"; }, 3000); return; }
       deleteArmed = false; $("deleteBtn").textContent = "Delete";
       const id = state.editingId;
+      const it = state.items.find((i) => i.id === id);
       const { error } = await db.from("watch_items").delete().eq("id", id);
       if (error) return setStatus("saveStatus", "Couldn't delete: " + error.message, "bad");
+      const paths = [...(it?.images || []).map((x) => x.path), ...state.removedPaths];
+      if (paths.length) db.storage.from(BUCKET).remove(paths).catch(() => {});
+      state.removedPaths = [];
       state.items = state.items.filter((i) => i.id !== id);
       resetForm(); render(); toast("Deleted");
     });
+
+    // ---------- images ----------
+    const signed = new Map(); // storage path -> { url, exp }
+    function allImagePaths() { return state.items.flatMap((i) => (i.images || []).map((x) => x.path)); }
+    async function ensureSigned(paths, seconds = 3600) {
+      const now = Date.now();
+      const need = [...new Set(paths)].filter((p) => { const x = signed.get(p); return !x || x.exp < now + 5 * 60 * 1000; });
+      for (let i = 0; i < need.length; i += 100) {
+        const { data } = await db.storage.from(BUCKET).createSignedUrls(need.slice(i, i + 100), seconds);
+        for (const d of data || []) if (d.signedUrl) signed.set(d.path, { url: d.signedUrl, exp: now + seconds * 1000 });
+      }
+    }
+    function imgUrl(path) { return signed.get(path)?.url || ""; }
+
+    // Shrink photos before upload so they load fast and storage lasts.
+    async function shrink(file) {
+      const MAX = 1600;
+      let bmp;
+      try { bmp = await createImageBitmap(file); } catch { return { blob: file, w: 0, h: 0, type: file.type || "image/jpeg" }; }
+      if (file.type === "image/gif") return { blob: file, w: bmp.width, h: bmp.height, type: "image/gif" };
+      const scale = Math.min(1, MAX / Math.max(bmp.width, bmp.height));
+      const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h); ctx.drawImage(bmp, 0, 0, w, h);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+      return { blob: blob || file, w, h, type: blob ? "image/jpeg" : (file.type || "image/jpeg") };
+    }
+
+    async function addImages(fileList) {
+      const files = [...fileList].filter((f) => (f.type || "").startsWith("image/") || /\.(heic|heif)$/i.test(f.name || ""));
+      if (!files.length) return;
+      const { data } = await db.auth.getSession();
+      const uid = data.session?.user?.id;
+      if (!uid) return setStatus("imgStatus", "Please sign in again.", "bad");
+      let done = 0, failed = 0;
+      for (const f of files) {
+        setStatus("imgStatus", `Uploading image ${done + failed + 1} of ${files.length}…`);
+        try {
+          const s = await shrink(f);
+          if (s.blob.size > 10 * 1024 * 1024) throw new Error("too big");
+          const ext = s.type === "image/gif" ? "gif" : s.type === "image/png" ? "png" : /hei[cf]/.test(s.type) ? "heic" : "jpg";
+          const path = `${uid}/${crypto.randomUUID()}.${ext}`;
+          const { error } = await db.storage.from(BUCKET).upload(path, s.blob, { contentType: s.type, upsert: false });
+          if (error) throw error;
+          signed.set(path, { url: URL.createObjectURL(s.blob), exp: Infinity, local: true });
+          state.formImages.push({ path, w: s.w, h: s.h });
+          state.uploadedThisForm.push(path);
+          done++;
+          renderFormThumbs();
+        } catch { failed++; }
+      }
+      setStatus("imgStatus", failed ? `${done} added, ${failed} couldn't be uploaded (images must be under 10 MB).` : `${done} image${done === 1 ? "" : "s"} added. Save the story to keep ${done === 1 ? "it" : "them"}.`, failed ? "bad" : "good");
+    }
+
+    function renderFormThumbs() {
+      const box = $("formThumbs");
+      let html = "";
+      if (state.lead) html += `<div class="thumb" style="background-image:url('${esc(state.lead)}')"><span class="tag">Article image</span><button type="button" data-rm-lead aria-label="Remove article image">×</button></div>`;
+      state.formImages.forEach((x, i) => {
+        const u = imgUrl(x.path);
+        html += `<div class="thumb"${u ? ` style="background-image:url('${esc(u)}')"` : ""}><button type="button" data-rm="${i}" aria-label="Remove image">×</button></div>`;
+      });
+      box.innerHTML = html;
+      box.querySelector("[data-rm-lead]")?.addEventListener("click", () => { state.lead = ""; renderFormThumbs(); });
+      box.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => {
+        const [x] = state.formImages.splice(Number(b.dataset.rm), 1);
+        if (state.uploadedThisForm.includes(x.path)) {
+          state.uploadedThisForm = state.uploadedThisForm.filter((p) => p !== x.path);
+          db.storage.from(BUCKET).remove([x.path]).catch(() => {});
+        } else {
+          state.removedPaths.push(x.path);
+        }
+        renderFormThumbs();
+      }));
+    }
+
+    function itemThumbs(it) {
+      const parts = [];
+      if (it.image) parts.push(`<a href="${esc(safeHref(it.image))}" target="_blank" rel="noopener" title="Article image"><img src="${esc(safeHref(it.image))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`);
+      for (const x of it.images || []) {
+        const u = imgUrl(x.path);
+        if (u) parts.push(`<a href="${esc(u)}" target="_blank" rel="noopener" title="Open full size"><img src="${esc(u)}" alt="" loading="lazy"></a>`);
+      }
+      return parts.length ? `<div class="item-thumbs">${parts.join("")}</div>` : "";
+    }
+
+    $("f-images").addEventListener("change", (e) => { addImages(e.target.files); e.target.value = ""; });
+    document.addEventListener("paste", (e) => {
+      if ($("view-collect").hidden) return;
+      const files = [...(e.clipboardData?.files || [])].filter((f) => (f.type || "").startsWith("image/"));
+      if (files.length) { e.preventDefault(); addImages(files); }
+    });
+    const form = $("storyForm");
+    form.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); form.classList.add("dropping"); } });
+    form.addEventListener("dragleave", () => form.classList.remove("dropping"));
+    form.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) { e.preventDefault(); form.classList.remove("dropping"); addImages(e.dataTransfer.files); } });
 
     // ---------- list ----------
     async function loadItems() {
@@ -508,8 +642,11 @@
       const { data, error } = await db.from("watch_items").select("*").order("created_at", { ascending: false }).limit(3000);
       if (error) { $("list").innerHTML = `<p class="empty">Couldn't load your log: ${esc(error.message)}</p>`; return; }
       state.items = data;
+      await ensureSigned(allImagePaths());
       render();
     }
+    // Private image links last an hour, so refresh them before they run out.
+    setInterval(() => { if (state.items.length) ensureSigned(allImagePaths()).then(render); }, 45 * 60 * 1000);
 
     for (const id of ["q", "fCat", "fUsed"]) $(id).addEventListener("input", renderList);
 
@@ -553,6 +690,7 @@
             ${it.used_on ? `<span class="chip">Used ${esc(shortDate(it.used_on))}</span>` : ""}
           </div>
           ${it.note ? `<div class="note">${esc(it.note)}</div>` : ""}
+          ${itemThumbs(it)}
           <div class="item-actions"><button type="button" data-edit="${it.id}">Edit</button></div>
         </article>`;
       }
@@ -582,14 +720,22 @@
     function bulletText(it) { return (it.note || it.title || "").trim(); }
 
     // Builds the draft as HTML. withBoxes adds the tick boxes for the screen.
-    function draftHtml(withBoxes) {
+    function draftHtml(withBoxes, urlFor = imgUrl) {
       const items = queue().filter((i) => SECTION[i.category]);
       const picked = withBoxes ? items : items.filter((i) => !state.excluded.has(i.id));
       const line = (it) => {
         const off = state.excluded.has(it.id);
         const box = withBoxes ? `<input type="checkbox" class="pick" data-pick="${it.id}" ${off ? "" : "checked"} aria-label="Include this story">` : "";
         const href = esc(safeHref(it.url));
-        return `<li style="${F_BODY}margin-bottom:6pt"${withBoxes && off ? ' class="off"' : ""}>${box}${esc(bulletText(it))} <a href="${href}">${href}</a></li>`;
+        // Your uploaded images go into the update under the bullet, like your template.
+        const pics = (it.images || []).map((x) => {
+          const u = urlFor(x.path);
+          if (!u) return "";
+          const w = Math.min(400, x.w || 400), h = x.w && x.h ? Math.round((x.h * w) / x.w) : 0;
+          const open = withBoxes ? `<br><a class="imglink" href="${esc(u)}" target="_blank" rel="noopener">Open full size</a>` : "";
+          return `<br><img src="${esc(u)}" width="${w}"${h ? ` height="${h}"` : ""} alt="">${open}`;
+        }).join("");
+        return `<li style="${F_BODY}margin-bottom:6pt"${withBoxes && off ? ' class="off"' : ""}>${box}${esc(bulletText(it))} <a href="${href}">${href}</a>${pics}</li>`;
       };
       const list = (rows) => `<ul style="margin-top:0;margin-bottom:8pt">${rows.length ? rows.map(line).join("") : `<li style="${F_BODY}">&nbsp;</li>`}</ul>`;
       let html = `<p style="${F_HEAD}font-style:italic;font-size:14pt">${esc(shortDate($("d-date").value))}</p>`;
@@ -644,11 +790,14 @@
 
     function includedIds() { return queue().filter((i) => SECTION[i.category] && !state.excluded.has(i.id)).map((i) => i.id); }
 
+    // html can be a string or a promise of one. Passing the promise straight to
+    // the clipboard keeps Safari happy while image links are still being made.
     async function copy(html, text) {
       try {
         if (html && window.ClipboardItem) {
+          const htmlBlob = Promise.resolve(html).then((h) => new Blob([h], { type: "text/html" }));
           await navigator.clipboard.write([new ClipboardItem({
-            "text/html": new Blob([html], { type: "text/html" }),
+            "text/html": htmlBlob,
             "text/plain": new Blob([text], { type: "text/plain" }),
           })]);
         } else {
@@ -657,22 +806,33 @@
         return true;
       } catch {
         // Older browsers: copy from a hidden selection instead.
-        const box = document.createElement(html ? "div" : "textarea");
+        const markup = html ? await Promise.resolve(html) : null;
+        const box = document.createElement(markup ? "div" : "textarea");
         box.style.cssText = "position:fixed;left:-9999px;top:0";
-        if (html) { box.contentEditable = "true"; box.innerHTML = html; } else { box.value = text; }
+        if (markup) { box.contentEditable = "true"; box.innerHTML = markup; } else { box.value = text; }
         document.body.appendChild(box);
         const range = document.createRange(); range.selectNodeContents(box);
         const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
-        if (!html) box.select();
+        if (!markup) box.select();
         const ok = document.execCommand("copy");
         sel.removeAllRanges(); box.remove();
         return ok;
       }
     }
 
+    async function draftForCopy() {
+      // Image links in the copy last 7 days so Word or Substack can fetch them.
+      const paths = queue().filter((i) => SECTION[i.category] && !state.excluded.has(i.id)).flatMap((i) => (i.images || []).map((x) => x.path));
+      const longLinks = new Map();
+      for (let i = 0; i < paths.length; i += 100) {
+        const { data } = await db.storage.from(BUCKET).createSignedUrls(paths.slice(i, i + 100), 7 * 24 * 3600);
+        for (const d of data || []) if (d.signedUrl) longLinks.set(d.path, d.signedUrl);
+      }
+      return draftHtml(false, (p) => longLinks.get(p) || "");
+    }
+
     $("copyRich").addEventListener("click", async () => {
-      const body = draftHtml(false);
-      const ok = await copy(body, draftText());
+      const ok = await copy(draftForCopy(), draftText());
       setStatus("draftStatus", ok ? "Copied. Paste it into your News of the World template." : "Copy didn't work in this browser. Try plain text.", ok ? "good" : "bad");
     });
     $("copyText").addEventListener("click", async () => {
