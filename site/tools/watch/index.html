@@ -433,7 +433,13 @@
         }
         fill("f-title", info.title); fill("f-source", info.source); fill("f-date", info.published_on);
         if (!state.editingId) { state.lead = /^https:\/\//i.test(info.image || "") ? info.image : ""; renderFormThumbs(); }
-        setStatus("previewStatus", info.title ? `Filled in from ${info.source || "the page"}. Check it over.` : "Couldn't find a headline. Type it yourself.", info.title ? "good" : "bad");
+        if (info.guessed) {
+          setStatus("previewStatus", info.title
+            ? `${info.source || "This site"} blocks link readers, so the headline was made from the link. Fix the wording if needed.`
+            : `${info.source || "This site"} blocks link readers. Type the headline yourself.`, "bad");
+        } else {
+          setStatus("previewStatus", info.title ? `Filled in from ${info.source || "the page"}. Check it over.` : "Couldn't find a headline. Type it yourself.", info.title ? "good" : "bad");
+        }
       } catch {
         if (state.previewFor === url) setStatus("previewStatus", "Couldn't reach the link reader. Type the headline yourself.", "bad");
       }

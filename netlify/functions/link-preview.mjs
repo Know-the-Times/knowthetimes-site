@@ -306,6 +306,40 @@ async function signedIn(req) {
   }
 }
 
+// Some sites (Reuters, for one) block link readers and send back a
+// "prove you're human" page. When that happens, build what we can from
+// the link itself: most news links carry the headline and often the date.
+const UPPER = new Set(["us", "usa", "uk", "ai", "un", "eu", "nato", "fbi", "cia", "nsa", "dhs", "doj", "dod", "fda",
+  "cdc", "ftc", "sec", "irs", "imf", "gdp", "cbdc", "brics", "opec", "ice", "faa", "fema", "epa", "nasa", "ceo", "gop", "dc"]);
+
+export function fromLink(rawUrl) {
+  const u = new URL(rawUrl);
+  const parts = decodeURIComponent(u.pathname).split("/").filter(Boolean);
+  // Date: /2026/12/19/ or ...-2026-12-19 in the link.
+  let date = null;
+  const p = u.pathname;
+  let m = p.match(/(20\d{2})[\/-](0[1-9]|1[0-2])[\/-](0[1-9]|[12]\d|3[01])/);
+  if (m) date = `${m[1]}-${m[2]}-${m[3]}`;
+  // Headline: the longest hyphenated piece of the path.
+  const slug = parts.filter((x) => x.includes("-")).sort((a, b) => b.split("-").length - a.split("-").length)[0] || "";
+  let words = slug.replace(/\.(s?html?|php|aspx?)$/i, "").split(/[-_]+/).filter(Boolean);
+  // Drop trailing dates and ID codes like "2026-12-19" or "idUSKBN2X".
+  while (words.length && (/^\d+$/.test(words.at(-1)) || /^id[a-z0-9]{6,}$/i.test(words.at(-1)) || /^[a-z0-9]{6,}$/i.test(words.at(-1)) && /\d/.test(words.at(-1)) && /[a-z]/i.test(words.at(-1)))) words.pop();
+  const title = words.map((w, i) => {
+    const lw = w.toLowerCase();
+    if (UPPER.has(lw)) return lw.toUpperCase();
+    return i === 0 ? lw.charAt(0).toUpperCase() + lw.slice(1) : lw;
+  }).join(" ");
+  return { title: words.length >= 3 ? title : "", published_on: date };
+}
+
+function looksBlocked(info, status, url) {
+  const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
+  const t = (info.title || "").trim().toLowerCase();
+  return status >= 400 || !t || t === host || t === "www." + host || /^[\w.-]+\.(com|org|net|co|io|news|media|gov|edu|uk)$/.test(t) ||
+    /just a moment|access denied|attention required|are you a robot|verify you are human|captcha|forbidden|not found|subscribe to read/.test(t);
+}
+
 // ---------- handler ----------
 
 export default async (req) => {
@@ -319,10 +353,20 @@ export default async (req) => {
 
   const target = new URL(req.url).searchParams.get("url") || "";
   try {
-    const { finalUrl, html } = await fetchPage(target);
-    const info = html ? extractMeta(html, finalUrl) : { title: "", source: hostSource(finalUrl), published_on: null, summary: "", image: null };
+    const { finalUrl, html, status } = await fetchPage(target);
+    let info = html ? extractMeta(html, finalUrl) : { title: "", source: hostSource(finalUrl), published_on: null, summary: "", image: null };
+    if (looksBlocked(info, status, finalUrl)) {
+      const guess = fromLink(target);
+      info = { title: guess.title, source: hostSource(finalUrl), published_on: guess.published_on, summary: "", image: null, guessed: true };
+    }
     return json({ ...info, url: target, final_url: finalUrl }, 200, origin);
   } catch (err) {
+    // Couldn't reach the page at all: still try the link itself.
+    try {
+      await assertPublicUrl(target);
+      const guess = fromLink(target);
+      if (guess.title) return json({ title: guess.title, source: hostSource(target), published_on: guess.published_on, summary: "", image: null, guessed: true, url: target }, 200, origin);
+    } catch {}
     const message = err?.name === "AbortError" ? "That site took too long to answer." : err?.message || "Couldn't read that page.";
     let source = "";
     try { source = hostSource(target); } catch {}
